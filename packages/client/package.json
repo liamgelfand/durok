@@ -1,0 +1,28 @@
+{
+  "name": "@durok/client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mobile-friendly web client (PWA) for durok",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "icons": "node scripts/icons.mjs"
+  },
+  "dependencies": {
+    "@durok/engine": "0.1.0",
+    "@durok/protocol": "0.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^27.4.0",
+    "vite": "^8.4.4"
+  }
+}

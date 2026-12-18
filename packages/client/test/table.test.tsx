@@ -1,0 +1,102 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { createGame, legalActions, mulberry32, viewFor, type Action } from '@durok/engine';
+import { Table } from '../src/components/Table.js';
+import { cardName } from '../src/play.js';
+import { card, defendingView, player } from './fixtures.js';
+
+afterEach(cleanup);
+
+const players = [player('p1'), player('p2', { name: 'Bob' }), player('p3', { name: 'Cleo', connected: false })];
+const legal: Action[] = [
+  { type: 'defend', card: card(10, 'clubs'), target: 0 },
+  { type: 'defend', card: card(6, 'spades'), target: 0 },
+  { type: 'transfer', card: card(9, 'diamonds') },
+  { type: 'take' },
+];
+
+const handCard = (name: RegExp) => within(screen.getByLabelText(/Your hand/)).getByRole('button', { name });
+
+describe('Table', () => {
+  it('renders the board from a view', () => {
+    render(<Table view={defendingView()} legalActions={legal} players={players} onAction={vi.fn()} />);
+    const opponents = within(screen.getByRole('list', { name: 'Opponents' }));
+    expect(opponents.getByText('Bob')).toBeTruthy();
+    expect(opponents.getByLabelText('5 cards')).toBeTruthy();
+    expect(opponents.getByText('Attacker')).toBeTruthy();
+    expect(opponents.getByText('offline')).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'King of spades, trump' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: 'Deck, 12 cards' })).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: /Table/ })).getByRole('img', { name: '9 of clubs' })).toBeTruthy();
+    expect(screen.getByText(/You must beat the attack or take/)).toBeTruthy();
+    expect(screen.getByText('You: Defender')).toBeTruthy();
+  });
+
+  it('enables only cards with a legal action', () => {
+    render(<Table view={defendingView()} legalActions={legal} players={players} onAction={vi.fn()} />);
+    expect((handCard(/^10 of clubs/) as HTMLButtonElement).disabled).toBe(false);
+    expect((handCard(/^6 of spades, trump/) as HTMLButtonElement).disabled).toBe(false);
+    expect((handCard(/^9 of diamonds/) as HTMLButtonElement).disabled).toBe(false);
+    expect((handCard(/^7 of hearts/) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('plays a card with a single option on tap', () => {
+    const onAction = vi.fn();
+    render(<Table view={defendingView()} legalActions={legal} players={players} onAction={onAction} />);
+    fireEvent.click(handCard(/^10 of clubs/));
+    expect(onAction).toHaveBeenCalledWith({ type: 'defend', card: card(10, 'clubs'), target: 0 });
+  });
+
+  it('transfers only through the Transfer button', () => {
+    const onAction = vi.fn();
+    render(<Table view={defendingView()} legalActions={legal} players={players} onAction={onAction} />);
+    const transfer = screen.getByRole('button', { name: 'Transfer' }) as HTMLButtonElement;
+    expect(transfer.disabled).toBe(true);
+    fireEvent.click(handCard(/^9 of diamonds/));
+    expect(onAction).not.toHaveBeenCalled();
+    expect(transfer.disabled).toBe(false);
+    fireEvent.click(transfer);
+    expect(onAction).toHaveBeenCalledWith({ type: 'transfer', card: card(9, 'diamonds') });
+  });
+
+  it('picks a defend target when a card can beat several attacks', () => {
+    const onAction = vi.fn();
+    const view = defendingView({
+      table: [
+        { attack: card(9, 'clubs'), defense: null },
+        { attack: card(9, 'hearts'), defense: null },
+      ],
+    });
+    const actions: Action[] = [
+      { type: 'defend', card: card(6, 'spades'), target: 0 },
+      { type: 'defend', card: card(6, 'spades'), target: 1 },
+      { type: 'take' },
+    ];
+    render(<Table view={view} legalActions={actions} players={players} onAction={onAction} />);
+    fireEvent.click(handCard(/^6 of spades/));
+    expect(onAction).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: /9 of hearts, beat it with 6 of spades/ }));
+    expect(onAction).toHaveBeenCalledWith({ type: 'defend', card: card(6, 'spades'), target: 1 });
+  });
+
+  it('offers take and done when legal', () => {
+    const onAction = vi.fn();
+    render(<Table view={defendingView()} legalActions={legal} players={players} onAction={onAction} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Take' }));
+    expect(onAction).toHaveBeenCalledWith({ type: 'take' });
+    expect(screen.queryByRole('button', { name: 'Done' })).toBeNull();
+  });
+
+  it('renders a real engine view and enables exactly the legal leads', () => {
+    const state = createGame({ playerIds: ['p1', 'p2', 'p3'], rules: { players: 3 }, rng: mulberry32(7) });
+    const view = viewFor(state, state.attacker);
+    const actions = legalActions(state, state.attacker);
+    render(<Table view={view} legalActions={actions} players={players} onAction={vi.fn()} />);
+    const buttons = within(screen.getByLabelText(/Your hand/)).getAllByRole('button') as HTMLButtonElement[];
+    expect(buttons).toHaveLength(6);
+    const enabled = buttons.filter((b) => !b.disabled).map((b) => b.getAttribute('aria-label')?.split(',')[0]);
+    const leads = actions.filter((a) => a.type === 'attack').map((a) => cardName(a.card));
+    expect(enabled.sort()).toEqual(leads.sort());
+  });
+});
