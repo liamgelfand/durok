@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_RULES, createGame, legalActions, mulberry32, viewFor } from '@durok/engine';
 import {
   ActionSchema,
+  CreateRoomRequestSchema,
   RoomSettingsSchema,
   RulesConfigSchema,
   decodeClientMessage,
@@ -55,14 +56,24 @@ describe('room settings', () => {
 });
 
 describe('client messages', () => {
-  it('parses create_room with and without settings', () => {
-    const withDefaults = parseClientMessage({ type: 'create_room', name: '  Ann ' });
-    expect(withDefaults).toEqual({ ok: true, message: { type: 'create_room', name: 'Ann' } });
-    const custom = parseClientMessage({ type: 'create_room', name: 'Ann', settings: { transfer: true } });
-    expect(custom.ok && custom.message.type === 'create_room' && custom.message.settings).toEqual({
-      ...DEFAULT_RULES,
-      transfer: true,
+  it('parses rejoin_room and update_settings', () => {
+    const token = 'x'.repeat(32);
+    expect(parseClientMessage({ type: 'rejoin_room', code: 'abcde', token })).toEqual({
+      ok: true,
+      message: { type: 'rejoin_room', code: 'ABCDE', token },
     });
+    expect(parseClientMessage({ type: 'rejoin_room', code: 'ABCDE', token: 'short' }).ok).toBe(false);
+    expect(parseClientMessage({ type: 'update_settings', settings: { transfer: true } })).toEqual({
+      ok: true,
+      message: { type: 'update_settings', settings: { transfer: true } },
+    });
+    expect(parseClientMessage({ type: 'update_settings', settings: { deckSize: 40 } }).ok).toBe(false);
+  });
+
+  it('parses the create room request body', () => {
+    expect(CreateRoomRequestSchema.parse({})).toEqual({});
+    expect(CreateRoomRequestSchema.parse({ settings: { players: 4 } })).toEqual({ settings: { players: 4 } });
+    expect(CreateRoomRequestSchema.safeParse({ settings: { players: 9 } }).success).toBe(false);
   });
 
   it('normalises room codes and rejects malformed ones', () => {
@@ -120,7 +131,7 @@ describe('client messages', () => {
     expect(parseClientMessage({ type: 'launch_missiles' }).ok).toBe(false);
     expect(parseClientMessage({ type: 'start_game', admin: true }).ok).toBe(false);
     expect(parseClientMessage(null).ok).toBe(false);
-    const bad = parseClientMessage({ type: 'create_room', name: 'Ann', settings: { players: 9 } });
+    const bad = parseClientMessage({ type: 'update_settings', settings: { players: 9 } });
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error).toContain('settings.players');
   });
@@ -156,6 +167,7 @@ describe('server messages', () => {
           status: 'lobby',
         },
       },
+      { type: 'session', code: 'ABCDE', playerId: 'a', token: 't'.repeat(32) },
       { type: 'error', code: 'room_not_found', message: 'No such room' },
       { type: 'error', code: 'not_your_turn', message: 'Wait' },
       { type: 'game_over', result: { durak: 'b', finishOrder: ['a', 'c'] } },
