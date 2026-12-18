@@ -1,0 +1,21 @@
+name = "durok-server"
+main = "src/index.ts"
+compatibility_date = "2026-10-01"
+
+# Bundle the workspace packages from source, so `wrangler dev` and `wrangler deploy` need no prior build.
+[alias]
+"@durok/engine" = "../engine/src/index.ts"
+"@durok/protocol" = "../protocol/src/index.ts"
+
+[vars]
+# Comma-separated origins allowed to call the API and open sockets ("*" for any).
+ALLOWED_ORIGINS = "http://localhost:5173"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "GameRoom"
+
+# The free plan only allows SQLite-backed Durable Objects.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GameRoom"]

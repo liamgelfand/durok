@@ -81,6 +81,9 @@ export const PlayerViewSchema = z.object({
   bout: z.number().int().min(1),
 }) satisfies z.ZodType<PlayerView>;
 
+/** A partial rules change. The server merges it into the current settings and checks the result with `RulesConfigSchema`. */
+export const RulesPatchSchema = z.strictObject(rulesShape).partial();
+
 // ---------------------------------------------------------------------------
 // Rooms
 
@@ -89,7 +92,11 @@ export const ROOM_CODE_PATTERN = /^[A-Z0-9]{4,8}$/;
 /** Room codes are case-insensitive; they are normalised to upper case. */
 export const RoomCodeSchema = z.string().trim().toUpperCase().regex(ROOM_CODE_PATTERN, 'Invalid room code');
 
-export const PlayerNameSchema = z.string().trim().min(1).max(24);
+export const MAX_NAME_LENGTH = 24;
+export const PlayerNameSchema = z.string().trim().min(1).max(MAX_NAME_LENGTH);
+
+/** Secret handed to a player on joining; presenting it again reclaims the seat after a dropped connection. */
+export const PlayerTokenSchema = z.string().min(16).max(128);
 
 export const RoomPlayerSchema = z.object({
   id: PlayerIdSchema,
@@ -122,17 +129,32 @@ export const ROOM_ERROR_CODES = [
   'players_not_ready',
   'game_in_progress',
   'game_not_started',
+  'name_taken',
+  'invalid_token',
+  'invalid_settings',
+  'rate_limited',
+  'message_too_large',
   'internal_error',
 ] as const;
 
 export const ErrorCodeSchema = z.enum([...ROOM_ERROR_CODES, ...ACTION_ERROR_CODES]);
 
 // ---------------------------------------------------------------------------
+// HTTP: rooms are created with `POST /rooms`, then joined over a WebSocket.
+
+/** Body of `POST /rooms`; omitted rules take the server's room defaults. */
+export const CreateRoomRequestSchema = z.strictObject({ settings: RulesPatchSchema.optional() });
+export const CreateRoomResponseSchema = z.object({ code: RoomCodeSchema });
+
+// ---------------------------------------------------------------------------
 // Client -> server
 
 export const ClientMessageSchema = z.discriminatedUnion('type', [
-  z.strictObject({ type: z.literal('create_room'), name: PlayerNameSchema, settings: RoomSettingsSchema.optional() }),
   z.strictObject({ type: z.literal('join_room'), code: RoomCodeSchema, name: PlayerNameSchema }),
+  /** Reclaims a seat with the token from an earlier `session` message. */
+  z.strictObject({ type: z.literal('rejoin_room'), code: RoomCodeSchema, token: PlayerTokenSchema }),
+  /** Host only, outside a game. */
+  z.strictObject({ type: z.literal('update_settings'), settings: RulesPatchSchema }),
   z.strictObject({ type: z.literal('set_ready'), ready: z.boolean() }),
   z.strictObject({ type: z.literal('start_game') }),
   z.strictObject({ type: z.literal('game_action'), action: ActionSchema }),
@@ -143,6 +165,8 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
 // Server -> client
 
 export const ServerMessageSchema = z.discriminatedUnion('type', [
+  /** Sent to a socket once it holds a seat. Store the token to rejoin later. */
+  z.object({ type: z.literal('session'), code: RoomCodeSchema, playerId: PlayerIdSchema, token: PlayerTokenSchema }),
   z.object({ type: z.literal('room_state'), room: RoomStateSchema }),
   z.object({ type: z.literal('game_view'), view: PlayerViewSchema, legalActions: z.array(ActionSchema).readonly() }),
   z.object({ type: z.literal('error'), code: ErrorCodeSchema, message: z.string() }),

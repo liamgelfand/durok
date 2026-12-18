@@ -6,7 +6,8 @@ Multiplayer Durak. npm workspaces monorepo, TypeScript (strict, ESM, NodeNext), 
 
 - `packages/engine` (`@durok/engine`): pure, deterministic rules engine. No I/O, no hidden randomness (pass an `Rng` such as `mulberry32(seed)`, or an explicit deck). State is immutable: `createGame`, `applyAction(state, playerId, action) -> { ok, state } | { ok: false, error }`, `legalActions`, `viewFor` (hides other hands and the deck order). Rules toggles live in `RulesConfig` (`rules.ts`).
 - `packages/protocol` (`@durok/protocol`): client/server message types plus zod schemas; reuses the engine's types and `validateRules`.
-- `server`, `client`: not yet created.
+- `packages/server` (`@durok/server`): Cloudflare Worker plus a SQLite-backed Durable Object per room (`wrangler.toml`). Room logic is the runtime-free `Room` class (`src/room.ts`), which tests drive through fake sockets (`test/harness.ts`). `src/game-room.ts` is the thin Durable Object adapter (hibernatable WebSockets, storage, idle alarm). Not a library: there is no `exports` field and no `build` script, because wrangler bundles the workspace sources through `[alias]`. `npm run dev` / `npm run deploy` in that package.
+- `client`: not yet created.
 
 Tests live in `packages/*/test`. `test/helpers.ts` (engine) builds mid-game states with `scenario(...)` and card codes like `"10H"`; `test/simulate.ts` plays seeded random games.
 

@@ -4,6 +4,8 @@ import {
   ClientMessageSchema,
   ServerMessageSchema,
   type ActionSchema,
+  type CreateRoomRequestSchema,
+  type CreateRoomResponseSchema,
   type CardSchema,
   type ErrorCodeSchema,
   type GameResultSchema,
@@ -13,6 +15,7 @@ import {
   type RoomStateSchema,
   type RoomStatusSchema,
   type RulesConfigSchema,
+  type RulesPatchSchema,
 } from './schemas.js';
 
 export type ClientMessage = z.infer<typeof ClientMessageSchema>;
@@ -25,6 +28,9 @@ export type RoomPlayer = z.infer<typeof RoomPlayerSchema>;
 export type RoomState = z.infer<typeof RoomStateSchema>;
 export type RoomStatus = z.infer<typeof RoomStatusSchema>;
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
+export type RulesPatch = z.infer<typeof RulesPatchSchema>;
+export type CreateRoomRequest = z.input<typeof CreateRoomRequestSchema>;
+export type CreateRoomResponse = z.infer<typeof CreateRoomResponseSchema>;
 
 // Compile-time guarantee that the schemas describe exactly the engine's types, so the server can send
 // engine output as-is and clients receive the engine's own types.
