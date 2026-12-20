@@ -118,6 +118,21 @@ export function statusLine(view: PlayerView, legal: readonly Action[], nameOf: (
   return others.length > 0 ? `Waiting for ${others.map(nameOf).join(', ')}…` : turn.message;
 }
 
+/** A short reason a tapped card cannot be played right now, for the toast after an illegal tap. */
+export function illegalReason(view: PlayerView, legal: readonly Action[], card: Card): string {
+  if (view.result) return 'The game is over';
+  if (legal.length === 0) return 'Not your turn yet';
+  const name = cardName(card);
+  if (view.defender === view.you && !view.taking) {
+    return view.table.some((pair) => pair.defense === null)
+      ? `The ${name} can't beat that card: use a higher card of the same suit, or a trump`
+      : `The ${name} can't be played now`;
+  }
+  if (view.table.length === 0) return `The ${name} can't lead`;
+  if (view.table.length >= view.rules.maxAttackCards) return 'The table is full';
+  return `The ${name} doesn't match a rank on the table`;
+}
+
 // ---------------------------------------------------------------------------
 // Lobby
 

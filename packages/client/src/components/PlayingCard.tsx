@@ -1,3 +1,4 @@
+import { m, type Variants } from 'motion/react';
 import type { Card } from '@durok/engine';
 import { cardName, rankLabel } from '../play.js';
 import { SuitIcon } from './SuitIcon.js';
@@ -13,13 +14,31 @@ interface PlayingCardProps {
   /** Extra text for the accessible name, e.g. "beat this card". */
   hint?: string;
   className?: string;
+  /** Animates the card between positions: cards sharing an id fly from one place to the other (hand to table and back). */
+  layoutId?: string;
+  /** Lets the card play an exit animation when it leaves inside an `AnimatePresence`, shaped by its `custom` value. */
+  leaves?: boolean;
+  /** Where the card comes from on first appearance, as an offset in pixels. */
+  from?: { x?: number; y?: number } | undefined;
+  /** Marks a card that was tapped but cannot be played: it keeps focusability but is announced as unavailable. */
+  unavailable?: boolean;
 }
+
+/** How a card on the table leaves: to the discard pile, or (when taken) handed over to the hand by its `layoutId`. */
+export type Leave = 'discard' | 'take';
+
+const leaveVariants: Variants = {
+  exit: (leave: Leave | undefined) =>
+    leave === 'discard'
+      ? { opacity: 0, scale: 0.6, x: -140, y: -30, transition: { duration: 0.3, ease: 'easeIn' } }
+      : { opacity: 0, transition: { duration: 0.01 } },
+};
 
 /**
  * A drawn playing card: a jumbo index (rank over suit) top left and mirrored bottom right, and one large suit in the
  * middle, or the letter plus suit for court cards. Its size comes from `--card-w` alone.
  */
-export function PlayingCard({ card, trump = false, onClick, disabled = false, selected = false, hint, className }: PlayingCardProps) {
+export function PlayingCard({ card, trump = false, onClick, disabled = false, selected = false, hint, className, layoutId, leaves = false, from, unavailable = false }: PlayingCardProps) {
   const label = [cardName(card), trump ? 'trump' : null, hint].filter(Boolean).join(', ');
   const classes = ['card', `card--${card.suit}`, trump ? 'card--trump' : '', selected ? 'card--selected' : '', className ?? '']
     .filter(Boolean)
@@ -42,17 +61,33 @@ export function PlayingCard({ card, trump = false, onClick, disabled = false, se
       <span className="card__index card__index--bottom">{index}</span>
     </span>
   );
+  const motionProps = {
+    variants: leaveVariants,
+    transition: { type: 'spring' as const, stiffness: 420, damping: 36 },
+    ...(layoutId ? { layoutId, layout: 'position' as const } : {}),
+    ...(leaves ? { exit: 'exit' } : {}),
+    ...(from ? { initial: { opacity: 0, ...from }, animate: { opacity: 1, x: 0, y: 0 } } : {}),
+  };
   if (!onClick) {
     return (
-      <div className={classes} role="img" aria-label={label}>
+      <m.div className={classes} role="img" aria-label={label} {...motionProps}>
         {face}
-      </div>
+      </m.div>
     );
   }
   return (
-    <button type="button" className={classes} aria-label={label} aria-pressed={selected} disabled={disabled} onClick={onClick}>
+    <m.button
+      type="button"
+      className={classes}
+      aria-label={label}
+      aria-pressed={selected}
+      aria-disabled={unavailable || undefined}
+      disabled={disabled}
+      onClick={onClick}
+      {...motionProps}
+    >
       {face}
-    </button>
+    </m.button>
   );
 }
 

@@ -29,6 +29,10 @@ export function Preferences({ prefs, onChange, className }: PreferencesProps) {
           />
           <label htmlFor="pref-four-color">Four-colour suits</label>
         </div>
+        <div className="field field--check">
+          <input id="pref-muted" type="checkbox" checked={prefs.muted} onChange={(e) => onChange({ muted: e.target.checked })} />
+          <label htmlFor="pref-muted">Mute sound and vibration</label>
+        </div>
         <p className="prefs__preview" aria-hidden="true">
           {SUITS.map((suit) => (
             <SuitIcon key={suit} suit={suit} className={`suit--${suit}`} />

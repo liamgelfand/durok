@@ -1,7 +1,10 @@
+import { LazyMotion, MotionConfig, domMax } from 'motion/react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { PlayerId } from '@durok/engine';
 import type { RoomClient } from './client.js';
 import type { PrefsStore } from './prefs.js';
+import { useReducedMotion } from './motion/reduced.js';
+import { useSequenced } from './motion/useSequenced.js';
 import { shareLink } from './config.js';
 import { screenFor } from './state.js';
 import { ConnectionBar } from './components/ConnectionBar.js';
@@ -17,10 +20,16 @@ interface AppProps {
   inviteCode: string;
 }
 
+const PACE = { stepMs: 260, maxBacklog: 3 } as const;
+const PACE_REDUCED = { stepMs: 0, maxBacklog: 1 } as const;
+
 export function App({ client, prefs, inviteCode }: AppProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const display = useSyncExternalStore(prefs.subscribe, prefs.getState);
   const [creating, setCreating] = useState(false);
+  const reduced = useReducedMotion();
+  // Rapid server updates replay in order, a beat apart; with reduced motion they show immediately.
+  const { shown: game, catchUp } = useSequenced(state.game, reduced ? PACE_REDUCED : PACE);
 
   useEffect(() => {
     client.resume();
@@ -37,7 +46,7 @@ export function App({ client, prefs, inviteCode }: AppProps) {
   }, [client]);
 
   const screen = screenFor(state);
-  const { room, game, result } = state;
+  const { room, result } = state;
   const nameOf = (id: PlayerId) => room?.players.find((p) => p.id === id)?.name ?? 'A player who left';
   const leave = () => client.leave();
   const menu = <Preferences prefs={display} onChange={(patch) => prefs.update(patch)} />;
@@ -49,7 +58,14 @@ export function App({ client, prefs, inviteCode }: AppProps) {
   }
 
   return (
-    <div className={`app${display.fourColor ? ' four-color' : ''}`}>
+    <LazyMotion features={domMax}>
+    <MotionConfig reducedMotion="user">
+    <div
+      className={`app${display.fourColor ? ' four-color' : ''}`}
+      // Input always acts on the newest state: skip any animation backlog before the tap or key press is handled.
+      onPointerDownCapture={catchUp}
+      onKeyDownCapture={catchUp}
+    >
       <ConnectionBar status={state.status} attempt={state.attempt} onRetry={() => client.reconnectNow()} onLeave={leave} />
 
       {state.error && (
@@ -104,6 +120,7 @@ export function App({ client, prefs, inviteCode }: AppProps) {
               players={room.players}
               onAction={(action) => client.act(action)}
               menu={menu}
+              muted={display.muted}
             />
           ) : (
             <main className="screen" />
@@ -123,5 +140,7 @@ export function App({ client, prefs, inviteCode }: AppProps) {
         </>
       )}
     </div>
+    </MotionConfig>
+    </LazyMotion>
   );
 }

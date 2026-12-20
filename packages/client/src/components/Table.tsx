@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { AnimatePresence } from 'motion/react';
 import { cardKey, type Action, type Card, type PlayerId, type PlayerView } from '@durok/engine';
 import type { RoomPlayer } from '@durok/protocol';
+import { signal } from '../feedback.js';
+import { cueFor } from '../motion/cues.js';
 import { handOverlap, opponentSeats, type Seat } from '../layout.js';
 import {
   canPass,
@@ -8,13 +11,14 @@ import {
   canTransfer,
   cardName,
   cardOptions,
+  illegalReason,
   isPlayable,
   sortHand,
   statusLine,
   tapAction,
   turnInfo,
 } from '../play.js';
-import { CardBack, PlayingCard } from './PlayingCard.js';
+import { CardBack, PlayingCard, type Leave } from './PlayingCard.js';
 import { SuitIcon } from './SuitIcon.js';
 
 interface TableProps {
@@ -25,6 +29,8 @@ interface TableProps {
   onAction: (action: Action) => void;
   /** Extra controls shown beside the deck, such as the display settings. */
   menu?: ReactNode;
+  /** Silences the sound and vibration cues. */
+  muted?: boolean;
 }
 
 /** Space between hand cards when they fit without overlapping, in pixels. */
@@ -52,10 +58,38 @@ function useHandOverlap(ref: RefObject<HTMLElement | null>, count: number): numb
   return overlap;
 }
 
-export function Table({ view, legalActions, players, onAction, menu }: TableProps) {
+/** How long the "can't play that" reason stays up, in milliseconds. */
+const HINT_MS = 2200;
+
+export function Table({ view, legalActions, players, onAction, menu, muted = false }: TableProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // A new view means the situation changed; drop any half-made choice.
   useEffect(() => setSelectedKey(null), [view, legalActions]);
+
+  const [shaking, setShaking] = useState<string | null>(null);
+  const [reason, setReason] = useState<string | null>(null);
+  const hintTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(hintTimer.current), []);
+
+  // What was on screen before this render, to tell new cards (animate in) from moved ones (shared layout) and
+  // to pick the sound for what changed.
+  const before = useRef<{ view: PlayerView | null; keys: Set<string> }>({ view: null, keys: new Set() });
+  const seen = before.current.keys;
+  const mounted = before.current.view !== null;
+  const leave: Leave = view.discardCount > (before.current.view?.discardCount ?? 0) ? 'discard' : 'take';
+  const mutedRef = useRef(muted);
+  mutedRef.current = muted;
+  useEffect(() => {
+    const cue = cueFor(before.current.view, view);
+    if (cue) signal(cue, mutedRef.current);
+    const keys = new Set<string>();
+    for (const card of view.hand) keys.add(cardKey(card));
+    for (const pair of view.table) {
+      keys.add(cardKey(pair.attack));
+      if (pair.defense) keys.add(cardKey(pair.defense));
+    }
+    before.current = { view, keys };
+  }, [view]);
 
   const nameOf = (id: PlayerId) => players.find((p) => p.id === id)?.name ?? 'Player';
   const turn = turnInfo(view, nameOf);
@@ -76,7 +110,21 @@ export function Table({ view, legalActions, players, onAction, menu }: TableProp
   const meOut = view.players.find((p) => p.id === view.you)?.out ?? false;
   const defending = view.defender === view.you;
 
+  function reject(card: Card) {
+    setSelectedKey(null);
+    setShaking(cardKey(card));
+    setReason(illegalReason(view, legalActions, card));
+    // Fidgeting with your hand while waiting for others gets the toast only, not a buzz.
+    if (legalActions.length > 0) signal('illegal', muted);
+    clearTimeout(hintTimer.current);
+    hintTimer.current = setTimeout(() => {
+      setShaking(null);
+      setReason(null);
+    }, HINT_MS);
+  }
+
   function tap(card: Card) {
+    if (!isPlayable(cardOptions(legalActions, card))) return reject(card);
     const action = tapAction(cardOptions(legalActions, card), card);
     if (action) onAction(action);
     else setSelectedKey((key) => (key === cardKey(card) ? null : cardKey(card)));
@@ -165,33 +213,49 @@ export function Table({ view, legalActions, players, onAction, menu }: TableProp
           </div>
 
           <ul className="pairs" aria-label={`Table, ${view.table.length} attack cards`}>
-            {view.table.map((pair, index) => {
-              const target = selected && selectedOptions?.defendTargets.includes(index);
-              const open = pair.defense === null ? ' card--open' : '';
-              return (
-                <li key={index} className="pair" style={{ '--tilt': `${index % 2 === 0 ? 3 : -3}deg` } as CSSProperties}>
-                  {target ? (
-                    <PlayingCard
-                      card={pair.attack}
-                      trump={isTrump(pair.attack)}
-                      className={`pair__attack card--target${open}`}
-                      hint={`beat it with ${cardName(selected)}`}
-                      onClick={() => onAction({ type: 'defend', card: selected, target: index })}
-                    />
-                  ) : (
-                    <PlayingCard card={pair.attack} trump={isTrump(pair.attack)} className={`pair__attack${open}`} />
-                  )}
-                  {pair.defense && (
-                    <PlayingCard
-                      card={pair.defense}
-                      trump={isTrump(pair.defense)}
-                      className="pair__defense"
-                      hint={`beats ${cardName(pair.attack)}`}
-                    />
-                  )}
-                </li>
-              );
-            })}
+            <AnimatePresence initial={false} custom={leave}>
+              {view.table.map((pair, index) => {
+                const target = selected && selectedOptions?.defendTargets.includes(index);
+                const open = pair.defense === null ? ' card--open' : '';
+                const attackKey = cardKey(pair.attack);
+                const fresh = (card: Card) => (mounted && !seen.has(cardKey(card)) ? { y: -90 } : undefined);
+                return (
+                  <li key={attackKey} className="pair" style={{ '--tilt': `${index % 2 === 0 ? 3 : -3}deg` } as CSSProperties}>
+                    {target ? (
+                      <PlayingCard
+                        card={pair.attack}
+                        trump={isTrump(pair.attack)}
+                        className={`pair__attack card--target${open}`}
+                        hint={`beat it with ${cardName(selected)}`}
+                        layoutId={attackKey}
+                        leaves
+                        onClick={() => onAction({ type: 'defend', card: selected, target: index })}
+                      />
+                    ) : (
+                      <PlayingCard
+                        card={pair.attack}
+                        trump={isTrump(pair.attack)}
+                        className={`pair__attack${open}`}
+                        layoutId={attackKey}
+                        leaves
+                        from={fresh(pair.attack)}
+                      />
+                    )}
+                    {pair.defense && (
+                      <PlayingCard
+                        card={pair.defense}
+                        trump={isTrump(pair.defense)}
+                        className="pair__defense"
+                        hint={`beats ${cardName(pair.attack)}`}
+                        layoutId={cardKey(pair.defense)}
+                        leaves
+                        from={fresh(pair.defense)}
+                      />
+                    )}
+                  </li>
+                );
+              })}
+            </AnimatePresence>
             {Array.from({ length: emptySlots }, (_, i) => (
               <li key={`slot-${i}`} className="pair pair--slot" aria-hidden="true" />
             ))}
@@ -268,15 +332,24 @@ export function Table({ view, legalActions, players, onAction, menu }: TableProp
                 key={cardKey(card)}
                 card={card}
                 trump={isTrump(card)}
-                disabled={!playable}
+                unavailable={!playable}
                 selected={cardKey(card) === selectedKey}
-                className={myTurn && !playable ? 'card--dimmed' : ''}
+                layoutId={cardKey(card)}
+                from={mounted && seen.has(cardKey(card)) ? undefined : { y: 140 }}
+                className={[myTurn && !playable ? 'card--dimmed' : '', cardKey(card) === shaking ? 'card--shake' : '']
+                  .filter(Boolean)
+                  .join(' ')}
                 onClick={() => tap(card)}
               />
             );
           })}
         </div>
       </div>
+      {reason && (
+        <div className="toast toast--hint" role="status">
+          {reason}
+        </div>
+      )}
     </main>
   );
 }

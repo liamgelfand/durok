@@ -35,10 +35,10 @@ describe('Table', () => {
 
   it('enables only cards with a legal action', () => {
     render(<Table view={defendingView()} legalActions={legal} players={players} onAction={vi.fn()} />);
-    expect((handCard(/^10 of clubs/) as HTMLButtonElement).disabled).toBe(false);
-    expect((handCard(/^6 of spades, trump/) as HTMLButtonElement).disabled).toBe(false);
-    expect((handCard(/^9 of diamonds/) as HTMLButtonElement).disabled).toBe(false);
-    expect((handCard(/^7 of hearts/) as HTMLButtonElement).disabled).toBe(true);
+    expect(handCard(/^10 of clubs/).getAttribute('aria-disabled')).toBeNull();
+    expect(handCard(/^6 of spades, trump/).getAttribute('aria-disabled')).toBeNull();
+    expect(handCard(/^9 of diamonds/).getAttribute('aria-disabled')).toBeNull();
+    expect(handCard(/^7 of hearts/).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('dims the cards you cannot play on your turn, and sorts the hand with trumps last', () => {
@@ -54,7 +54,7 @@ describe('Table', () => {
   it('does not dim the hand while waiting for others', () => {
     render(<Table view={defendingView({ defender: 'p2', attacker: 'p3' })} legalActions={[]} players={players} onAction={vi.fn()} />);
     expect(handCard(/^7 of hearts/).classList.contains('card--dimmed')).toBe(false);
-    expect((handCard(/^7 of hearts/) as HTMLButtonElement).disabled).toBe(true);
+    expect(handCard(/^7 of hearts/).getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByText('Waiting for Bob…')).toBeTruthy();
   });
 
@@ -118,8 +118,28 @@ describe('Table', () => {
     render(<Table view={view} legalActions={actions} players={players} onAction={vi.fn()} />);
     const buttons = within(screen.getByLabelText(/Your hand/)).getAllByRole('button') as HTMLButtonElement[];
     expect(buttons).toHaveLength(6);
-    const enabled = buttons.filter((b) => !b.disabled).map((b) => b.getAttribute('aria-label')?.split(',')[0]);
+    const enabled = buttons.filter((b) => b.getAttribute('aria-disabled') !== 'true').map((b) => b.getAttribute('aria-label')?.split(',')[0]);
     const leads = actions.filter((a) => a.type === 'attack').map((a) => cardName(a.card));
     expect(enabled.sort()).toEqual(leads.sort());
+  });
+
+  it('shakes an unplayable card and shows why instead of acting', () => {
+    const onAction = vi.fn();
+    render(<Table view={defendingView()} legalActions={legal} players={players} onAction={onAction} muted />);
+    fireEvent.click(handCard(/^7 of hearts/));
+    expect(onAction).not.toHaveBeenCalled();
+    expect(handCard(/^7 of hearts/).classList.contains('card--shake')).toBe(true);
+    expect(screen.getByRole('status').textContent).toMatch(/can't beat/);
+  });
+
+  it('shows the reason but stays silent when it is not your turn', () => {
+    const vibrate = vi.fn();
+    vi.stubGlobal('navigator', { vibrate });
+    render(<Table view={defendingView()} legalActions={[]} players={players} onAction={vi.fn()} />);
+    vibrate.mockClear(); // the deal cue on first render
+    fireEvent.click(handCard(/^7 of hearts/));
+    expect(screen.getByRole('status').textContent).toBe('Not your turn yet');
+    expect(vibrate).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
