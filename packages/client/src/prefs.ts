@@ -4,9 +4,11 @@ import type { KeyValueStorage } from './session.js';
 export interface Prefs {
   /** Four-colour suits: spades slate, hearts red, diamonds blue, clubs green. */
   readonly fourColor: boolean;
+  /** Silences sound effects and vibration. */
+  readonly muted: boolean;
 }
 
-export const DEFAULT_PREFS: Prefs = { fourColor: false };
+export const DEFAULT_PREFS: Prefs = { fourColor: false, muted: false };
 
 const PREFS_KEY = 'durok.prefs';
 
@@ -16,8 +18,8 @@ export function loadPrefs(storage: KeyValueStorage | null): Prefs {
     if (!raw) return DEFAULT_PREFS;
     const value: unknown = JSON.parse(raw);
     if (typeof value !== 'object' || value === null) return DEFAULT_PREFS;
-    const { fourColor } = value as Record<string, unknown>;
-    return { fourColor: fourColor === true };
+    const { fourColor, muted } = value as Record<string, unknown>;
+    return { fourColor: fourColor === true, muted: muted === true };
   } catch {
     return DEFAULT_PREFS;
   }

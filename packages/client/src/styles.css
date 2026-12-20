@@ -799,7 +799,8 @@ input[type='checkbox'] {
 
 .card--selected {
   z-index: 2;
-  transform: translateY(-20px) scale(1.05);
+  translate: 0 -20px;
+  scale: 1.05;
   box-shadow:
     0 0 0 3px var(--accent),
     0 10px 22px rgb(0 0 0 / 0.35);
@@ -1186,22 +1187,49 @@ input[type='checkbox'] {
   inset: -14px 0 0;
 }
 
-.hand button.card:disabled {
+.hand button.card[aria-disabled='true'] {
   cursor: default;
 }
 
+/* Lift, press and shake use the individual transform properties, so they never fight the layout animations. */
+.hand button.card {
+  transition:
+    translate 0.16s ease-out,
+    scale 0.16s ease-out;
+}
+
+.hand button.card:not([aria-disabled='true']):active {
+  scale: 0.95;
+}
+
+.card--shake {
+  animation: card-shake 0.38s ease-in-out;
+}
+
+@keyframes card-shake {
+  20%,
+  60% {
+    translate: -7px 0;
+  }
+  40%,
+  80% {
+    translate: 7px 0;
+  }
+}
+
+.toast--hint {
+  bottom: 42%;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
 /* On your turn, a thin accent edge marks the playable cards. */
-.table--my-turn .hand button.card:not(:disabled):not(.card--selected) {
+.table--my-turn .hand button.card:not([aria-disabled='true']):not(.card--selected) {
   box-shadow:
     inset 0 -3px 0 var(--accent),
     inset 0 0 0 1px rgb(27 36 48 / 0.16),
     var(--shadow-card);
-}
-
-@media (hover: hover) {
-  .hand button.card:not(:disabled):not(.card--selected):hover {
-    transform: translateY(-8px);
-  }
 }
 
 /* Wider screens: deck beside the table cards. */
@@ -1326,5 +1354,16 @@ input[type='checkbox'] {
     transition:
       transform 140ms ease,
       opacity 140ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hand button.card {
+    transition: none;
+  }
+
+  .card--shake {
+    animation: none;
+    outline: 2px solid var(--danger, #c0392b);
   }
 }
