@@ -20,7 +20,7 @@ export function ConnectionBar({ status, attempt, onRetry, onLeave }: ConnectionB
   return (
     <div className={`connection connection--${status}`} role="status">
       <span className="connection__dot" aria-hidden="true" />
-      <span>
+      <span className="connection__label">
         {LABELS[status]}
         {status === 'reconnecting' && attempt > 1 && ` (attempt ${attempt})`}
       </span>

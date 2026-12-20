@@ -36,10 +36,15 @@ export function Lobby({ room, link, onReady, onStart, onUpdateSettings, onLeave 
   return (
     <main className="screen lobby">
       <section className="panel room-code" aria-labelledby="room-heading">
-        <h1 id="room-heading">
-          Room <span className="code">{room.code}</span>
-        </h1>
-        <button type="button" onClick={share}>
+        <div>
+          <h1 id="room-heading">
+            <span className="room-code__label">Room</span> <span className="code">{room.code}</span>
+          </h1>
+          <p className="role-line">
+            {isHost ? "You're the host: set the rules and start the game." : 'You joined as a guest. The host sets the rules.'}
+          </p>
+        </div>
+        <button type="button" className="pill" onClick={share}>
           {copied ? 'Link copied' : 'Share invite link'}
         </button>
       </section>
@@ -57,16 +62,16 @@ export function Lobby({ room, link, onReady, onStart, onUpdateSettings, onLeave 
                 {p.id === room.hostId && <span className="badge">host</span>}
                 {!p.connected && <span className="badge badge--muted">offline</span>}
               </span>
-              <span className={p.ready ? 'ready' : 'not-ready'}>{p.ready ? 'Ready' : 'Not ready'}</span>
+              <span className={`ready-chip${p.ready ? ' ready-chip--ready' : ''}`}>{p.ready ? 'Ready' : 'Not ready'}</span>
             </li>
           ))}
         </ul>
         <div className="actions">
-          <button type="button" className={me?.ready ? '' : 'primary'} onClick={() => onReady(!me?.ready)}>
+          <button type="button" className={`pill${me?.ready ? '' : ' pill--primary'}`} onClick={() => onReady(!me?.ready)}>
             {me?.ready ? 'Not ready' : "I'm ready"}
           </button>
           {isHost && (
-            <button type="button" className="primary" disabled={blocker !== null} aria-describedby="start-hint" onClick={onStart}>
+            <button type="button" className="pill pill--primary" disabled={blocker !== null} aria-describedby="start-hint" onClick={onStart}>
               Start game
             </button>
           )}

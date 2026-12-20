@@ -65,7 +65,7 @@ export const rankLabel = (card: Card): string => cardKey(card).slice(0, -1);
 /** Spoken name such as "Queen of hearts". */
 export const cardName = (card: Card): string => `${RANK_NAMES[card.rank] ?? String(card.rank)} of ${card.suit}`;
 
-/** Hand order: by suit with trumps last, then by rank. */
+/** Hand order: by suit with the trumps grouped last, then by rank within each suit. */
 export function sortHand(hand: readonly Card[], trump: Suit): Card[] {
   const suitOrder = (suit: Suit) => (suit === trump ? SUITS.length : SUITS.indexOf(suit));
   return [...hand].sort((a, b) => suitOrder(a.suit) - suitOrder(b.suit) || a.rank - b.rank);
@@ -99,6 +99,23 @@ export function turnInfo(view: PlayerView, nameOf: (id: PlayerId) => string): Tu
     return { waitingOn: [view.defender], message: `${name(view.defender)} must beat the attack or take` };
   }
   return { waitingOn: attackers, message: 'All beaten: attackers may add cards or say done' };
+}
+
+/** The one-line status shown above your hand: what you should do, or whom you are waiting for. */
+export function statusLine(view: PlayerView, legal: readonly Action[], nameOf: (id: PlayerId) => string): string {
+  if (view.result) return 'Game over';
+  if (legal.length > 0) {
+    const unbeaten = view.table.filter((pair) => pair.defense === null);
+    if (view.defender === view.you && !view.taking && unbeaten[0]) {
+      return unbeaten.length === 1 ? `Defend: beat the ${cardName(unbeaten[0].attack)}` : `Defend: beat ${unbeaten.length} cards`;
+    }
+    if (view.table.length === 0) return 'Your turn: attack';
+    if (view.taking) return `Your turn: ${nameOf(view.defender)} is taking, add cards or say done`;
+    return 'Your turn: add cards or say done';
+  }
+  const turn = turnInfo(view, nameOf);
+  const others = turn.waitingOn.filter((id) => id !== view.you);
+  return others.length > 0 ? `Waiting for ${others.map(nameOf).join(', ')}…` : turn.message;
 }
 
 // ---------------------------------------------------------------------------

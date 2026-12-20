@@ -3,15 +3,19 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import { browserClient } from './client.js';
 import { serverUrl } from './config.js';
+import { PrefsStore } from './prefs.js';
 import { browserStorage } from './session.js';
+import './fonts.css';
 import './styles.css';
 
-const client = browserClient(serverUrl(), browserStorage());
+const storage = browserStorage();
+const client = browserClient(serverUrl(), storage);
+const prefs = new PrefsStore(storage);
 const inviteCode = new URLSearchParams(window.location.search).get('room')?.toUpperCase() ?? '';
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
-    <App client={client} inviteCode={inviteCode} />
+    <App client={client} prefs={prefs} inviteCode={inviteCode} />
   </StrictMode>,
 );
 
