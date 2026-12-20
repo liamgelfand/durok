@@ -1,0 +1,28 @@
+/*
+ * Self-hosted fonts, both under the SIL Open Font License (from the @fontsource packages): Inter for the interface
+ * and Barlow Condensed for card ranks. Latin subset and woff2 only, so the service worker precaches just these three
+ * files. Other scripts (e.g. Cyrillic names) fall back to the system font.
+ */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('@fontsource/inter/files/inter-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('@fontsource/barlow-condensed/files/barlow-condensed-latin-700-normal.woff2') format('woff2');
+}

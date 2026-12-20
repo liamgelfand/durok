@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Action } from '@durok/engine';
 import { roomSocketUrl, serverUrl } from '../src/config.js';
-import { cardOptions, isPlayable, sortHand, startBlocker, tapAction, turnInfo } from '../src/play.js';
+import { cardOptions, isPlayable, sortHand, startBlocker, statusLine, tapAction, turnInfo } from '../src/play.js';
 import { serviceWorkerSource } from '../pwa.js';
 import { card, defendingView, player, room } from './fixtures.js';
 
@@ -35,6 +35,38 @@ describe('card playability from legal actions', () => {
   it('sorts the hand by suit with trumps last', () => {
     const hand = [card(6, 'spades'), card(14, 'clubs'), card(7, 'clubs'), card(10, 'hearts')];
     expect(sortHand(hand, 'clubs')).toEqual([card(10, 'hearts'), card(6, 'spades'), card(7, 'clubs'), card(14, 'clubs')]);
+  });
+});
+
+describe('hand order', () => {
+  it('groups the trumps together at the end, ranked within each suit', () => {
+    const hand = [card(14, 'hearts'), card(6, 'diamonds'), card(9, 'hearts'), card(7, 'diamonds'), card(6, 'hearts'), card(13, 'spades')];
+    expect(sortHand(hand, 'hearts')).toEqual([
+      card(6, 'diamonds'),
+      card(7, 'diamonds'),
+      card(13, 'spades'),
+      card(6, 'hearts'),
+      card(9, 'hearts'),
+      card(14, 'hearts'),
+    ]);
+  });
+});
+
+describe('status line', () => {
+  const nameOf = (id: string) => (id === 'p2' ? 'Anna' : id.toUpperCase());
+
+  it('tells the defender what to beat', () => {
+    expect(statusLine(defendingView(), legal, nameOf)).toBe('Defend: beat the 9 of clubs');
+  });
+
+  it('asks the attacker to lead on an empty table', () => {
+    const view = defendingView({ table: [], attacker: 'p1', defender: 'p2' });
+    expect(statusLine(view, [{ type: 'attack', card: card(7, 'hearts') }], nameOf)).toBe('Your turn: attack');
+  });
+
+  it('names whom you are waiting for', () => {
+    const view = defendingView({ table: [], attacker: 'p2', defender: 'p3' });
+    expect(statusLine(view, [], nameOf)).toBe('Waiting for Anna…');
   });
 });
 

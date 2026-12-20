@@ -1,5 +1,7 @@
 import { useState, type FormEvent } from 'react';
+import { SUITS } from '@durok/engine';
 import { MAX_NAME_LENGTH, ROOM_CODE_PATTERN } from '@durok/protocol';
+import { SuitIcon } from './SuitIcon.js';
 
 interface HomeProps {
   initialName: string;
@@ -24,8 +26,15 @@ export function Home({ initialName, initialCode, busy, onCreate, onJoin }: HomeP
 
   return (
     <main className="screen home">
-      <h1 className="title">durok</h1>
-      <p className="muted">Durak with friends. Create a room and share the link, or join with a code.</p>
+      <header className="brand">
+        <p className="brand__suits" aria-hidden="true">
+          {SUITS.map((suit) => (
+            <SuitIcon key={suit} suit={suit} className={`suit--${suit}`} />
+          ))}
+        </p>
+        <h1 className="title">durok</h1>
+        <p className="tagline">Durak with friends. Create a room and share the link, or join with a code.</p>
+      </header>
 
       <section className="panel">
         <div className="field">
@@ -38,7 +47,7 @@ export function Home({ initialName, initialCode, busy, onCreate, onJoin }: HomeP
             onChange={(e) => setName(e.target.value)}
           />
         </div>
-        <button type="button" className="primary wide" disabled={!trimmed || busy} onClick={() => onCreate(trimmed)}>
+        <button type="button" className="pill pill--primary wide" disabled={!trimmed || busy} onClick={() => onCreate(trimmed)}>
           Create room
         </button>
       </section>
@@ -57,7 +66,7 @@ export function Home({ initialName, initialCode, busy, onCreate, onJoin }: HomeP
             onChange={(e) => setCode(e.target.value)}
           />
         </div>
-        <button type="submit" className="wide" disabled={!trimmed || !codeValid || busy}>
+        <button type="submit" className="pill wide" disabled={!trimmed || !codeValid || busy}>
           Join room
         </button>
         {!trimmed && <p className="muted small">Enter your name first.</p>}

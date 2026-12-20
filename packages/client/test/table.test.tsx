@@ -29,7 +29,7 @@ describe('Table', () => {
     expect(screen.getByRole('img', { name: 'King of spades, trump' })).toBeTruthy();
     expect(screen.getByRole('img', { name: 'Deck, 12 cards' })).toBeTruthy();
     expect(within(screen.getByRole('list', { name: /Table/ })).getByRole('img', { name: '9 of clubs' })).toBeTruthy();
-    expect(screen.getByText(/You must beat the attack or take/)).toBeTruthy();
+    expect(screen.getByText('Defend: beat the 9 of clubs').getAttribute('aria-live')).toBe('polite');
     expect(screen.getByText('You: Defender')).toBeTruthy();
   });
 
@@ -39,6 +39,29 @@ describe('Table', () => {
     expect((handCard(/^6 of spades, trump/) as HTMLButtonElement).disabled).toBe(false);
     expect((handCard(/^9 of diamonds/) as HTMLButtonElement).disabled).toBe(false);
     expect((handCard(/^7 of hearts/) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('dims the cards you cannot play on your turn, and sorts the hand with trumps last', () => {
+    render(<Table view={defendingView()} legalActions={legal} players={players} onAction={vi.fn()} />);
+    expect(handCard(/^7 of hearts/).classList.contains('card--dimmed')).toBe(true);
+    expect(handCard(/^10 of clubs/).classList.contains('card--dimmed')).toBe(false);
+    const order = within(screen.getByLabelText(/Your hand/))
+      .getAllByRole('button')
+      .map((b) => b.getAttribute('aria-label')?.split(',')[0]);
+    expect(order).toEqual(['10 of clubs', '9 of diamonds', '7 of hearts', '6 of spades']);
+  });
+
+  it('does not dim the hand while waiting for others', () => {
+    render(<Table view={defendingView({ defender: 'p2', attacker: 'p3' })} legalActions={[]} players={players} onAction={vi.fn()} />);
+    expect(handCard(/^7 of hearts/).classList.contains('card--dimmed')).toBe(false);
+    expect((handCard(/^7 of hearts/) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Waiting for Bob…')).toBeTruthy();
+  });
+
+  it('places opponents by seat count', () => {
+    render(<Table view={defendingView()} legalActions={legal} players={players} onAction={vi.fn()} />);
+    const chips = within(screen.getByRole('list', { name: 'Opponents' })).getAllByRole('listitem');
+    expect(chips.map((li) => li.classList.contains('opponent--top'))).toEqual([true, true]);
   });
 
   it('plays a card with a single option on tap', () => {

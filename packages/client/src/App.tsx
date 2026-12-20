@@ -1,16 +1,25 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { PlayerId } from '@durok/engine';
 import type { RoomClient } from './client.js';
+import type { PrefsStore } from './prefs.js';
 import { shareLink } from './config.js';
 import { screenFor } from './state.js';
 import { ConnectionBar } from './components/ConnectionBar.js';
 import { GameOver } from './components/GameOver.js';
 import { Home } from './components/Home.js';
 import { Lobby } from './components/Lobby.js';
+import { Preferences } from './components/Preferences.js';
 import { Table } from './components/Table.js';
 
-export function App({ client, inviteCode }: { client: RoomClient; inviteCode: string }) {
+interface AppProps {
+  client: RoomClient;
+  prefs: PrefsStore;
+  inviteCode: string;
+}
+
+export function App({ client, prefs, inviteCode }: AppProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
+  const display = useSyncExternalStore(prefs.subscribe, prefs.getState);
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
@@ -31,6 +40,7 @@ export function App({ client, inviteCode }: { client: RoomClient; inviteCode: st
   const { room, game, result } = state;
   const nameOf = (id: PlayerId) => room?.players.find((p) => p.id === id)?.name ?? 'A player who left';
   const leave = () => client.leave();
+  const menu = <Preferences prefs={display} onChange={(patch) => prefs.update(patch)} />;
 
   async function create(name: string) {
     setCreating(true);
@@ -39,7 +49,7 @@ export function App({ client, inviteCode }: { client: RoomClient; inviteCode: st
   }
 
   return (
-    <div className="app">
+    <div className={`app${display.fourColor ? ' four-color' : ''}`}>
       <ConnectionBar status={state.status} attempt={state.attempt} onRetry={() => client.reconnectNow()} onLeave={leave} />
 
       {state.error && (
@@ -50,6 +60,8 @@ export function App({ client, inviteCode }: { client: RoomClient; inviteCode: st
           </button>
         </div>
       )}
+
+      {screen !== 'table' && <div className="topbar">{menu}</div>}
 
       {screen === 'home' && (
         <Home
@@ -66,7 +78,7 @@ export function App({ client, inviteCode }: { client: RoomClient; inviteCode: st
           <p role="status">
             {state.session ? `Rejoining room ${state.session.code}…` : `Joining room ${state.pending?.code ?? ''}…`}
           </p>
-          <button type="button" onClick={leave}>
+          <button type="button" className="pill" onClick={leave}>
             Cancel
           </button>
         </main>
@@ -91,6 +103,7 @@ export function App({ client, inviteCode }: { client: RoomClient; inviteCode: st
               legalActions={game.legalActions}
               players={room.players}
               onAction={(action) => client.act(action)}
+              menu={menu}
             />
           ) : (
             <main className="screen" />

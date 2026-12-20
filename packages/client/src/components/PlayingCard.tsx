@@ -1,5 +1,6 @@
 import type { Card } from '@durok/engine';
-import { SUIT_SYMBOLS, cardName, isRed, rankLabel } from '../play.js';
+import { cardName, rankLabel } from '../play.js';
+import { SuitIcon } from './SuitIcon.js';
 
 interface PlayingCardProps {
   card: Card;
@@ -14,28 +15,32 @@ interface PlayingCardProps {
   className?: string;
 }
 
-/** A CSS-drawn playing card: rank and suit in two corners and a large suit symbol in the middle. */
+/**
+ * A drawn playing card: a jumbo index (rank over suit) top left and mirrored bottom right, and one large suit in the
+ * middle, or the letter plus suit for court cards. Its size comes from `--card-w` alone.
+ */
 export function PlayingCard({ card, trump = false, onClick, disabled = false, selected = false, hint, className }: PlayingCardProps) {
   const label = [cardName(card), trump ? 'trump' : null, hint].filter(Boolean).join(', ');
-  const classes = ['card', isRed(card.suit) ? 'card--red' : 'card--black', selected ? 'card--selected' : '', className ?? '']
+  const classes = ['card', `card--${card.suit}`, trump ? 'card--trump' : '', selected ? 'card--selected' : '', className ?? '']
     .filter(Boolean)
     .join(' ');
-  const face = (
+  const rank = rankLabel(card);
+  const court = card.rank > 10 && card.rank < 14;
+  const index = (
     <>
-      <span className="card__corner" aria-hidden="true">
-        {rankLabel(card)}
-        <br />
-        {SUIT_SYMBOLS[card.suit]}
-      </span>
-      <span className="card__pip" aria-hidden="true">
-        {SUIT_SYMBOLS[card.suit]}
-      </span>
-      <span className="card__corner card__corner--bottom" aria-hidden="true">
-        {rankLabel(card)}
-        <br />
-        {SUIT_SYMBOLS[card.suit]}
-      </span>
+      <span className="card__rank">{rank}</span>
+      <SuitIcon suit={card.suit} />
     </>
+  );
+  const face = (
+    <span className="card__face" aria-hidden="true">
+      <span className="card__index">{index}</span>
+      <span className={`card__center${court ? ' card__center--court' : ''}`}>
+        {court && <span className="card__court">{rank}</span>}
+        <SuitIcon suit={card.suit} />
+      </span>
+      <span className="card__index card__index--bottom">{index}</span>
+    </span>
   );
   if (!onClick) {
     return (
