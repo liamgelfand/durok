@@ -68,3 +68,16 @@ The build uses relative asset URLs (`base: './'`), so it also works from a sub-p
 
 No GitHub Actions workflow is included: Cloudflare's Git integration builds on push without one, and deploying from
 Actions would need an API token secret.
+
+### Deployed (Cloudflare Workers static assets)
+
+The live client is deployed with `packages/client/wrangler.jsonc` (static assets from `dist`, SPA fallback), not
+Git-connected Pages. To redeploy:
+
+```sh
+VITE_SERVER_URL=https://durok-server.durok-server.workers.dev npm run build -w @durok/client
+cd packages/client && npx wrangler deploy
+```
+
+Live: client https://durok.durok-server.workers.dev, server https://durok-server.durok-server.workers.dev.
+The server's `ALLOWED_ORIGINS` must list the client origin.

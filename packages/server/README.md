@@ -57,7 +57,7 @@ needed. Tests run from the repo root with `npm test` (or `npx vitest run package
 
 1. Create a free Cloudflare account. No paid plan, secret or API token is needed.
 2. Log in once: `npx wrangler login` (run it inside `packages/server`, or add `-w @durok/server` when using npm scripts).
-3. Set `ALLOWED_ORIGINS` in `wrangler.toml` to your client's origin, e.g. `https://durok.pages.dev`.
+3. Set `ALLOWED_ORIGINS` in `wrangler.toml` to your client's origin, e.g. `https://durok.<subdomain>.workers.dev`.
 4. `npm run deploy -w @durok/server`. Wrangler prints the `https://durok-server.<subdomain>.workers.dev` URL.
 
 Free tier notes:
