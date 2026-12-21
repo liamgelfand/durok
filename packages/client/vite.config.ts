@@ -13,7 +13,7 @@ function preloadFonts(): Plugin {
           .filter((file) => /(inter-latin-400|barlow-condensed-latin-700)-normal-[\w-]+\.woff2$/.test(file))
           .map((file) => ({
             tag: 'link',
-            attrs: { rel: 'preload', href: `./${file}`, as: 'font', type: 'font/woff2', crossorigin: '' },
+            attrs: { rel: 'preload', href: `/${file}`, as: 'font', type: 'font/woff2', crossorigin: '' },
             injectTo: 'head' as const,
           }));
       },
@@ -22,8 +22,8 @@ function preloadFonts(): Plugin {
 }
 
 export default defineConfig({
-  // Relative asset URLs, so the build works at a domain root (Cloudflare Pages) or under a path (GitHub Pages).
-  base: './',
+  // Absolute asset URLs: the app is served at the domain root and also from deep links like /room/CODE.
+  base: '/',
   resolve: {
     // Bundle the workspace packages from their TypeScript sources (see "exports" in each package.json).
     conditions: ['@durok/source', ...defaultClientConditions],

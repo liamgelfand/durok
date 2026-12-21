@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { m, type Variants } from 'motion/react';
 import type { Card } from '@durok/engine';
 import { cardName, rankLabel } from '../play.js';
@@ -61,12 +62,15 @@ export function PlayingCard({ card, trump = false, onClick, disabled = false, se
       <span className="card__index card__index--bottom">{index}</span>
     </span>
   );
+  // The entrance is decided once, on mount. Table re-renders right after the first paint with `from` unset (the card
+  // is then "seen"); dropping `initial`/`animate` mid-flight would strand the card at its starting opacity of 0.
+  const entrance = useRef(from);
   const motionProps = {
     variants: leaveVariants,
     transition: { type: 'spring' as const, stiffness: 420, damping: 36 },
     ...(layoutId ? { layoutId, layout: 'position' as const } : {}),
     ...(leaves ? { exit: 'exit' } : {}),
-    ...(from ? { initial: { opacity: 0, ...from }, animate: { opacity: 1, x: 0, y: 0 } } : {}),
+    ...(entrance.current ? { initial: { opacity: 0, ...entrance.current }, animate: { opacity: 1, x: 0, y: 0 } } : {}),
   };
   if (!onClick) {
     return (
