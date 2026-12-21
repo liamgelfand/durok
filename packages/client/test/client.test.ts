@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { RoomClient, backoffDelay, type SocketLike } from '../src/client.js';
 import { loadSession, type KeyValueStorage } from '../src/session.js';
-import { CLOSE_REPLACED } from '../src/state.js';
+import { CLOSE_REPLACED, MAX_RECONNECT_ATTEMPTS } from '../src/state.js';
 import { TOKEN, room } from './fixtures.js';
 
 class MockSocket implements SocketLike {
@@ -59,8 +59,14 @@ function makeClient(): RoomClient {
       return socket;
     },
     fetch: async () => new Response(JSON.stringify({ code: 'KXMPT' }), { status: 201 }),
-    setTimeout: (callback, ms) => timers.push({ callback, ms }),
-    clearTimeout: () => {},
+    setTimeout: (callback, ms) => {
+      const timer = { callback, ms };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimeout: (handle) => {
+      timers = timers.filter((timer) => timer !== handle);
+    },
   });
 }
 
@@ -125,6 +131,69 @@ describe('RoomClient', () => {
 
     client.reconnectNow();
     expect(sockets).toHaveLength(2);
+  });
+
+  it('clears the stored session when the room or seat is gone', () => {
+    makeClient().join('ABCDE', 'Ann');
+    latest().open();
+    latest().receive({ type: 'session', code: 'ABCDE', playerId: 'p1', token: TOKEN });
+    expect(loadSession(storage)).not.toBeNull();
+
+    const refreshed = makeClient();
+    refreshed.resume();
+    latest().open();
+    latest().receive({ type: 'error', code: 'invalid_token', message: 'That seat is no longer available' });
+    expect(refreshed.getState().status).toBe('idle');
+    expect(refreshed.getState().error?.message).toBe('That game is no longer available.');
+    expect(loadSession(storage)).toBeNull();
+  });
+
+  it('stops retrying after a bounded number of attempts and retries on demand', () => {
+    makeClient().join('ABCDE', 'Ann');
+    latest().open();
+    latest().receive({ type: 'session', code: 'ABCDE', playerId: 'p1', token: TOKEN });
+    const client = makeClient();
+    client.resume();
+    for (let i = 0; i < MAX_RECONNECT_ATTEMPTS - 1; i++) {
+      latest().drop();
+      expect(client.getState().status).toBe('reconnecting');
+      timers.shift()?.callback();
+    }
+    latest().drop();
+    expect(client.getState().status).toBe('unreachable');
+    expect(timers).toHaveLength(0);
+    expect(loadSession(storage)).not.toBeNull();
+
+    const before = sockets.length;
+    client.reconnectNow();
+    expect(sockets).toHaveLength(before + 1);
+    expect(client.getState()).toMatchObject({ status: 'connecting', attempt: 0 });
+  });
+
+  it('treats a connection that never opens as failed', () => {
+    makeClient().join('ABCDE', 'Ann');
+    latest().open();
+    latest().receive({ type: 'session', code: 'ABCDE', playerId: 'p1', token: TOKEN });
+    const client = makeClient();
+    client.resume();
+    expect(timers).toHaveLength(1);
+    timers[0]?.callback();
+    expect(client.getState().status).toBe('reconnecting');
+    expect(latest().closed).toBe(true);
+  });
+
+  it('leaves from any state, offline, and forgets the session', () => {
+    makeClient().join('ABCDE', 'Ann');
+    latest().open();
+    latest().receive({ type: 'session', code: 'ABCDE', playerId: 'p1', token: TOKEN });
+    const client = makeClient();
+    client.resume();
+    latest().drop();
+    expect(client.getState().status).toBe('reconnecting');
+    client.leave();
+    expect(client.getState().status).toBe('idle');
+    expect(loadSession(storage)).toBeNull();
+    expect(timers).toHaveLength(0);
   });
 
   it('sends game messages and leaves cleanly', () => {

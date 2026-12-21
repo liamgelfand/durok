@@ -12,6 +12,7 @@ const LABELS: Record<ConnectionStatus, string> = {
   connecting: 'Connecting…',
   connected: 'Connected',
   reconnecting: 'Connection lost. Reconnecting…',
+  unreachable: "Can't reach the game.",
   replaced: 'This seat is open in another tab or device.',
 };
 
@@ -24,9 +25,9 @@ export function ConnectionBar({ status, attempt, onRetry, onLeave }: ConnectionB
         {LABELS[status]}
         {status === 'reconnecting' && attempt > 1 && ` (attempt ${attempt})`}
       </span>
-      {status === 'reconnecting' && (
+      {(status === 'reconnecting' || status === 'unreachable') && (
         <button type="button" className="small-button" onClick={onRetry}>
-          Retry now
+          {status === 'unreachable' ? 'Retry' : 'Retry now'}
         </button>
       )}
       {status === 'replaced' && (
@@ -34,7 +35,8 @@ export function ConnectionBar({ status, attempt, onRetry, onLeave }: ConnectionB
           Use this tab
         </button>
       )}
-      {(status === 'reconnecting' || status === 'replaced') && (
+      {/* Leave is offered in every state but a healthy connection (the screens have their own). */}
+      {status !== 'connected' && (
         <button type="button" className="small-button" onClick={onLeave}>
           Leave
         </button>

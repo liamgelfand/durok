@@ -6,10 +6,12 @@ interface PreferencesProps {
   prefs: Prefs;
   onChange: (patch: Partial<Prefs>) => void;
   className?: string;
+  /** Shows a "Reset app data" button that runs this. */
+  onResetData?: () => void;
 }
 
 /** A small gear menu with this device's display settings. */
-export function Preferences({ prefs, onChange, className }: PreferencesProps) {
+export function Preferences({ prefs, onChange, className, onResetData }: PreferencesProps) {
   return (
     <details className={['prefs', className ?? ''].filter(Boolean).join(' ')}>
       <summary className="icon-button" aria-label="Display settings">
@@ -38,6 +40,11 @@ export function Preferences({ prefs, onChange, className }: PreferencesProps) {
             <SuitIcon key={suit} suit={suit} className={`suit--${suit}`} />
           ))}
         </p>
+        {onResetData && (
+          <button type="button" className="small-button" onClick={onResetData}>
+            Reset app data
+          </button>
+        )}
       </div>
     </details>
   );

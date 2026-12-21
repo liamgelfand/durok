@@ -32,6 +32,10 @@ export interface ClientDeps {
 
 const OPEN = 1;
 const MAX_BACKOFF_MS = 15_000;
+/** How long an attempt may take to open before it counts as failed: 8 s, plus 3 s per failed attempt (slow networks, cold rooms). */
+function connectTimeout(attempt: number): number {
+  return 8_000 + 3_000 * attempt;
+}
 
 /** Delay before reconnect attempt `attempt` (1-based): 0.5 s doubling up to 15 s. */
 export function backoffDelay(attempt: number): number {
@@ -47,6 +51,7 @@ export class RoomClient {
   private readonly listeners = new Set<() => void>();
   private socket: SocketLike | null = null;
   private retryTimer: unknown = null;
+  private connectTimer: unknown = null;
 
   constructor(private readonly deps: ClientDeps) {}
 
@@ -114,12 +119,15 @@ export class RoomClient {
     this.send({ type: 'leave_room' });
     this.dispatch({ type: 'leave' });
     this.closeSocket();
+    // Works offline and from any state, even if the reducer had nothing left to change.
+    saveSession(this.deps.storage, null);
   }
 
   /** Reconnects immediately, e.g. from a "Retry" button, after coming back online, or to take the seat back. */
   reconnectNow(): void {
     const { status } = this.state;
-    if (status !== 'reconnecting' && status !== 'replaced') return;
+    if (status !== 'reconnecting' && status !== 'replaced' && status !== 'unreachable') return;
+    this.dispatch({ type: 'retry' });
     this.connect();
   }
 
@@ -154,6 +162,7 @@ export class RoomClient {
     socket.onopen = () => {
       if (socket !== this.socket) return;
       opened = true;
+      this.clearConnectTimer();
       this.dispatch({ type: 'socket_open' });
       const { session, pending } = this.state;
       if (session) this.send({ type: 'rejoin_room', code: session.code, token: session.token });
@@ -166,10 +175,11 @@ export class RoomClient {
       if (decoded.ok) this.dispatch({ type: 'server', message: decoded.message });
     };
 
-    socket.onclose = (event) => {
+    const closed = (code: number) => {
       if (socket !== this.socket) return;
       this.socket = null;
-      this.dispatch({ type: 'socket_closed', code: event.code, opened });
+      this.clearConnectTimer();
+      this.dispatch({ type: 'socket_closed', code, opened });
       if (this.state.status === 'reconnecting') {
         this.retryTimer = this.deps.setTimeout(() => {
           this.retryTimer = null;
@@ -177,13 +187,35 @@ export class RoomClient {
         }, backoffDelay(this.state.attempt));
       }
     };
+    socket.onclose = (event) => closed(event.code);
+
+    // A connection that neither opens nor closes would otherwise stall the UI forever.
+    this.connectTimer = this.deps.setTimeout(() => {
+      this.connectTimer = null;
+      if (opened || socket !== this.socket) return;
+      socket.onclose = null;
+      try {
+        socket.close();
+      } catch {
+        // Already closed.
+      }
+      closed(1006);
+    }, connectTimeout(this.state.attempt));
 
     // A failed connection also fires `close`, which does the work.
     socket.onerror = () => {};
   }
 
   /** Drops the current socket (without reacting to its close) and any pending retry. */
+  private clearConnectTimer(): void {
+    if (this.connectTimer !== null) {
+      this.deps.clearTimeout(this.connectTimer);
+      this.connectTimer = null;
+    }
+  }
+
   private closeSocket(): void {
+    this.clearConnectTimer();
     if (this.retryTimer !== null) {
       this.deps.clearTimeout(this.retryTimer);
       this.retryTimer = null;

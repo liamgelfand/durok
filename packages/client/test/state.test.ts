@@ -3,6 +3,7 @@ import {
   CLOSE_EXPIRED,
   CLOSE_LEFT,
   CLOSE_REPLACED,
+  MAX_RECONNECT_ATTEMPTS,
   initialState,
   reduce,
   screenFor,
@@ -35,6 +36,26 @@ describe('connection/session reducer', () => {
     expect(dropped.attempt).toBe(2);
     expect(dropped.session).toEqual(session);
     expect(reduce(dropped, { type: 'socket_open' })).toMatchObject({ status: 'connected', attempt: 0 });
+  });
+
+  it('stops auto-retrying after too many failed reconnects, and Retry starts over', () => {
+    let state = run([{ type: 'resume', session }]);
+    for (let i = 0; i < MAX_RECONNECT_ATTEMPTS; i++) state = reduce(state, { type: 'socket_closed', code: 1006, opened: false });
+    expect(state.status).toBe('unreachable');
+    expect(state.session).toEqual(session);
+    expect(reduce(state, { type: 'retry' })).toMatchObject({ status: 'connecting', attempt: 0, session });
+    expect(reduce(state, { type: 'leave' })).toEqual(initialState);
+  });
+
+  it('forgets the session when the room no longer exists', () => {
+    const state = run([
+      { type: 'resume', session },
+      { type: 'socket_open' },
+      { type: 'server', message: { type: 'error', code: 'room_not_found', message: 'No such room' } },
+    ]);
+    expect(state.session).toBeNull();
+    expect(state.status).toBe('idle');
+    expect(state.error?.message).toBe('That game is no longer available.');
   });
 
   it('gives up on a first join that never connects', () => {

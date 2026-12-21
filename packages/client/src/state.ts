@@ -14,6 +14,8 @@ export type ConnectionStatus =
   | 'connected'
   /** The connection dropped; a retry is scheduled. */
   | 'reconnecting'
+  /** Reconnecting kept failing; automatic retries stopped until the player taps Retry. */
+  | 'unreachable'
   /** Another tab or device took over this seat; we do not retry on our own. */
   | 'replaced';
 
@@ -49,10 +51,15 @@ export type ClientEvent =
   /** `opened` says whether this socket ever connected. */
   | { readonly type: 'socket_closed'; readonly code: number; readonly opened: boolean }
   | { readonly type: 'server'; readonly message: ServerMessage }
+  /** The player asked to try again after giving up. */
+  | { readonly type: 'retry' }
   | { readonly type: 'leave' }
   | { readonly type: 'fail'; readonly message: string }
   | { readonly type: 'dismiss_error' }
   | { readonly type: 'dismiss_result' };
+
+/** Failed reconnect attempts before giving up (with the client's backoff and growing connect timeout, about a minute when the server is silent). */
+export const MAX_RECONNECT_ATTEMPTS = 6;
 
 export const initialState: ClientState = {
   status: 'idle',
@@ -112,8 +119,12 @@ export function reduce(state: ClientState, event: ClientEvent): ClientState {
           message: `Could not join room ${code}. Check the code, or the server may be unreachable.`,
         });
       }
-      return { ...state, status: 'reconnecting', attempt: state.attempt + 1 };
+      const attempt = state.attempt + 1;
+      return { ...state, status: attempt >= MAX_RECONNECT_ATTEMPTS ? 'unreachable' : 'reconnecting', attempt };
     }
+
+    case 'retry':
+      return state.status === 'unreachable' ? { ...state, status: 'connecting', attempt: 0 } : state;
 
     case 'server':
       return receive(state, event.message);
@@ -159,6 +170,10 @@ function receive(state: ClientState, message: ServerMessage): ClientState {
 
     case 'error': {
       const error: Notice = { code: message.code, message: message.message };
+      // The room or our seat is gone: forget the stored session instead of trapping the player in it.
+      if (state.session && (message.code === 'invalid_token' || message.code === 'room_not_found')) {
+        return reset({ code: message.code, message: 'That game is no longer available.' });
+      }
       if (message.code === 'invalid_token' || (state.room === null && JOIN_ERRORS.has(message.code))) return reset(error);
       return { ...state, error };
     }
