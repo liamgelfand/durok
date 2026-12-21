@@ -6,6 +6,7 @@ import type { PrefsStore } from './prefs.js';
 import { useReducedMotion } from './motion/reduced.js';
 import { useSequenced } from './motion/useSequenced.js';
 import { shareLink } from './config.js';
+import { resetAppData } from './reset.js';
 import { urlFor } from './route.js';
 import { screenFor } from './state.js';
 import { ConnectionBar } from './components/ConnectionBar.js';
@@ -36,7 +37,9 @@ export function App({ client, prefs, inviteCode }: AppProps) {
     client.resume();
     // Retry straight away when the network or the tab comes back instead of waiting out the backoff.
     const wake = () => {
-      if (document.visibilityState === 'visible' && client.getState().status === 'reconnecting') client.reconnectNow();
+      if (document.visibilityState !== 'visible') return;
+      const { status } = client.getState();
+      if (status === 'reconnecting' || status === 'unreachable') client.reconnectNow();
     };
     window.addEventListener('online', wake);
     document.addEventListener('visibilitychange', wake);
@@ -68,8 +71,16 @@ export function App({ client, prefs, inviteCode }: AppProps) {
   const screen = screenFor(state);
   const { room, result } = state;
   const nameOf = (id: PlayerId) => room?.players.find((p) => p.id === id)?.name ?? 'A player who left';
-  const leave = () => client.leave();
-  const menu = <Preferences prefs={display} onChange={(patch) => prefs.update(patch)} />;
+  const leave = () => {
+    client.leave();
+    // Always back to the start, even if the address bar was still on a dead /room/CODE.
+    window.history.replaceState(null, '', '/');
+  };
+  const reset = () => {
+    client.leave();
+    void resetAppData();
+  };
+  const menu = <Preferences prefs={display} onChange={(patch) => prefs.update(patch)} onResetData={reset} />;
 
   async function create(name: string) {
     setCreating(true);
@@ -144,7 +155,11 @@ export function App({ client, prefs, inviteCode }: AppProps) {
               muted={display.muted}
             />
           ) : (
-            <main className="screen" />
+            <main className="screen">
+              <button type="button" className="pill pill--ghost" onClick={leave}>
+                Leave
+              </button>
+            </main>
           )}
           {result && (
             <GameOver

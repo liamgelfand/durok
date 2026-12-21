@@ -23,8 +23,23 @@ createRoot(document.getElementById('root') as HTMLElement).render(
 // The service worker only exists in production builds (see pwa.ts).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {
-      // Not fatal: the app still works online.
+    // A new worker takes over straight away (skipWaiting + clients.claim); reload once so the page matches it.
+    const hadController = navigator.serviceWorker.controller !== null;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || reloading) return;
+      reloading = true;
+      window.location.reload();
     });
+    navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((registration) => {
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') void registration.update().catch(() => {});
+        });
+      })
+      .catch(() => {
+        // Not fatal: the app still works online.
+      });
   });
 }
