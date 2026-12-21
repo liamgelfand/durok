@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { App } from './App.js';
 import { browserClient } from './client.js';
 import { serverUrl } from './config.js';
+import { roomCodeFromLocation } from './route.js';
 import { PrefsStore } from './prefs.js';
 import { browserStorage } from './session.js';
 import './fonts.css';
@@ -11,7 +12,7 @@ import './styles.css';
 const storage = browserStorage();
 const client = browserClient(serverUrl(), storage);
 const prefs = new PrefsStore(storage);
-const inviteCode = new URLSearchParams(window.location.search).get('room')?.toUpperCase() ?? '';
+const inviteCode = roomCodeFromLocation(window.location);
 
 createRoot(document.getElementById('root') as HTMLElement).render(
   <StrictMode>
@@ -22,7 +23,7 @@ createRoot(document.getElementById('root') as HTMLElement).render(
 // The service worker only exists in production builds (see pwa.ts).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {
       // Not fatal: the app still works online.
     });
   });

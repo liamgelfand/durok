@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { LazyMotion, domMax } from 'motion/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createGame, legalActions, mulberry32, viewFor, type Action } from '@durok/engine';
 import { Table } from '../src/components/Table.js';
 import { cardName } from '../src/play.js';
@@ -141,5 +142,35 @@ describe('Table', () => {
     expect(screen.getByRole('status').textContent).toBe('Not your turn yet');
     expect(vibrate).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Table entrance', () => {
+  it('lets dealt hand cards animate to visible even though the table re-renders right after mounting', async () => {
+    const view = defendingView();
+    const ui = (v: typeof view) => (
+      <LazyMotion features={domMax}>
+        <Table view={v} legalActions={legal} players={players} onAction={vi.fn()} />
+      </LazyMotion>
+    );
+    const { rerender } = render(ui(view));
+    rerender(ui({ ...view })); // an effect-driven re-render: the cards are now "seen" and get no `from`
+    const hand = within(screen.getByLabelText(/Your hand/)).getAllByRole('button');
+    await waitFor(() => {
+      for (const el of hand) expect(Number(el.style.opacity || '1')).toBe(1);
+    });
+  });
+});
+
+describe('Table leave', () => {
+  it('asks before leaving, and can be dismissed', () => {
+    const onLeave = vi.fn();
+    render(<Table view={defendingView()} legalActions={legal} players={players} onAction={vi.fn()} onLeave={onLeave} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(onLeave).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stay' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Leave' }));
+    expect(onLeave).toHaveBeenCalledTimes(1);
   });
 });

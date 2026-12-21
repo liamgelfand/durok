@@ -109,9 +109,9 @@ describe('config and service worker', () => {
     expect(roomSocketUrl('https://api.example.com/durok', 'ABCDE')).toBe('wss://api.example.com/durok/rooms/ABCDE/ws');
   });
 
-  it('precaches the shell with relative URLs and a content-based cache name', () => {
+  it('precaches the shell with absolute URLs and a content-based cache name', () => {
     const source = serviceWorkerSource(['index.html', 'assets/index-abc.js']);
-    expect(source).toContain('["./","./index.html","./assets/index-abc.js"]');
+    expect(source).toContain('["/","/index.html","/assets/index-abc.js"]');
     expect(serviceWorkerSource(['index.html', 'assets/index-def.js'])).not.toBe(source);
   });
 });

@@ -1,11 +1,12 @@
 import { LazyMotion, MotionConfig, domMax } from 'motion/react';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PlayerId } from '@durok/engine';
 import type { RoomClient } from './client.js';
 import type { PrefsStore } from './prefs.js';
 import { useReducedMotion } from './motion/reduced.js';
 import { useSequenced } from './motion/useSequenced.js';
 import { shareLink } from './config.js';
+import { urlFor } from './route.js';
 import { screenFor } from './state.js';
 import { ConnectionBar } from './components/ConnectionBar.js';
 import { GameOver } from './components/GameOver.js';
@@ -43,6 +44,25 @@ export function App({ client, prefs, inviteCode }: AppProps) {
       window.removeEventListener('online', wake);
       document.removeEventListener('visibilitychange', wake);
     };
+  }, [client]);
+
+  // Keep the address bar on the room we are in: /room/CODE inside one, / after leaving (a failed join leaves it alone).
+  const code = state.room?.code ?? state.session?.code ?? null;
+  const wasInRoom = useRef(false);
+  useEffect(() => {
+    if (!code && !wasInRoom.current) return;
+    wasInRoom.current = code !== null;
+    const url = urlFor(code, window.location);
+    if (url) window.history.replaceState(null, '', url);
+  }, [code]);
+  // Browser back to a non-room URL while in a room acts like leaving it.
+  useEffect(() => {
+    const onPop = () => {
+      const current = client.getState().room?.code;
+      if (current && urlFor(current, window.location)) client.leave();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
   }, [client]);
 
   const screen = screenFor(state);
@@ -120,6 +140,7 @@ export function App({ client, prefs, inviteCode }: AppProps) {
               players={room.players}
               onAction={(action) => client.act(action)}
               menu={menu}
+              onLeave={leave}
               muted={display.muted}
             />
           ) : (

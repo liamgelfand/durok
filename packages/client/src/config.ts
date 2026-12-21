@@ -1,3 +1,5 @@
+import { roomPath } from './route.js';
+
 /** Where `npm run dev -w @durok/server` (wrangler dev) listens. */
 export const DEFAULT_SERVER_URL = 'http://localhost:8787';
 
@@ -13,6 +15,6 @@ export function roomSocketUrl(base: string, code: string): string {
 }
 
 /** Link that opens the client with the join form filled in for `code`. */
-export function shareLink(code: string, location: Pick<Location, 'origin' | 'pathname'> = window.location): string {
-  return `${location.origin}${location.pathname}?room=${encodeURIComponent(code)}`;
+export function shareLink(code: string, location: Pick<Location, 'origin'> = window.location): string {
+  return `${location.origin}${roomPath(code)}`;
 }

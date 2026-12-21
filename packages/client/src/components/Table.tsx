@@ -29,6 +29,8 @@ interface TableProps {
   onAction: (action: Action) => void;
   /** Extra controls shown beside the deck, such as the display settings. */
   menu?: ReactNode;
+  /** Shows a Leave button (with a confirm step) that runs this. */
+  onLeave?: () => void;
   /** Silences the sound and vibration cues. */
   muted?: boolean;
 }
@@ -58,10 +60,33 @@ function useHandOverlap(ref: RefObject<HTMLElement | null>, count: number): numb
   return overlap;
 }
 
+/** A Leave button that asks first, so a stray tap does not drop you out of a game. */
+function LeaveButton({ onLeave }: { onLeave: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) {
+    return (
+      <button type="button" className="pill pill--ghost leave" onClick={() => setAsking(true)}>
+        Leave
+      </button>
+    );
+  }
+  return (
+    <div className="leave leave--confirm" role="alertdialog" aria-label="Leave the game?">
+      <span>Leave the game?</span>
+      <button type="button" className="pill pill--danger" onClick={onLeave}>
+        Leave
+      </button>
+      <button type="button" className="pill" onClick={() => setAsking(false)}>
+        Stay
+      </button>
+    </div>
+  );
+}
+
 /** How long the "can't play that" reason stays up, in milliseconds. */
 const HINT_MS = 2200;
 
-export function Table({ view, legalActions, players, onAction, menu, muted = false }: TableProps) {
+export function Table({ view, legalActions, players, onAction, menu, onLeave, muted = false }: TableProps) {
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   // A new view means the situation changed; drop any half-made choice.
   useEffect(() => setSelectedKey(null), [view, legalActions]);
@@ -210,6 +235,7 @@ export function Table({ view, legalActions, players, onAction, menu, muted = fal
             </p>
             <p className="discard">Discard {view.discardCount}</p>
             {menu}
+            {onLeave && <LeaveButton onLeave={onLeave} />}
           </div>
 
           <ul className="pairs" aria-label={`Table, ${view.table.length} attack cards`}>
